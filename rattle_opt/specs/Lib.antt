@@ -1,0 +1,2 @@
+-- SPDX-License-Identifier: MIT
+pub from Rattle.cubecl_base.specs use fp4_to_f64_bits_spec

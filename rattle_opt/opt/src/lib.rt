@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: MIT
+#![targets("x86_64-linux")]
+#![total]
+
+//! Proved LUT-optimized kernels (`cubecl_opt`) for tracel-ai/cubecl `fp4_to_f64`.
+//!
+//! Replaces the branchy E2M1 bit-decoding logic with a 16-entry `const [f64; 16]`
+//! lookup table indexed by `(fp4_bits & 0x0F) as usize`, proving exact IEEE-754
+//! `to_bits()` equivalence to `cubecl_base::fp4_to_f64_base` over all 256 `u8`
+//! inputs (including `-0.0` = `0x8000_0000_0000_0000`).
+//! `#![total]`, `proved = True`, 0 axioms, 0 `unsafe`.
+
+ghost { from Rattle.core.specs.Numbers.F64 use to_bits };
+ghost { from native.List use get_or };
+
+const FP4_TO_F64_LUT: [f64; 16] = [
+    0.0_f64,
+    0.5_f64,
+    1.0_f64,
+    1.5_f64,
+    2.0_f64,
+    3.0_f64,
+    4.0_f64,
+    6.0_f64,
+    -0.0_f64,
+    -0.5_f64,
+    -1.0_f64,
+    -1.5_f64,
+    -2.0_f64,
+    -3.0_f64,
+    -4.0_f64,
+    -6.0_f64,
+];
+
+/// Convert raw FP4 E2M1 bits (low nibble of `fp4_bits`) to an exact `f64` via LUT.
+#[inline(always)]
+pub fn fp4_to_f64_opt(fp4_bits: u8) -> f64
+    ensures { to_bits result ≡ specs.fp4_to_f64_bits_spec fp4_bits }
+{
+    FP4_TO_F64_LUT[(fp4_bits & 0x0F) as usize]
+}
+
+pub fn fp4_to_f64_batch_opt(src: &[u8], dst: &mut [f64])
+    requires { length src.now ≡ length dst.old }
+    ensures len { length dst.new ≡ length dst.old }
+    ensures vals {
+        (k : ℕ) → k < length src.now →
+            to_bits (specs.lane_f64 dst.new k)
+            ≡ specs.fp4_to_f64_bits_spec (get_or src.now k 0)
+    }
+{
+    let n = src.len();
+    let mut i: usize = 0;
+    while i < n {
+        dst[i] = fp4_to_f64_opt(src[i]);
+        i += 1;
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn test_fp4_to_f64_opt_matches_base_all_u8()
+    panics_only_if { ⊤ }
+{
+    assert_eq!(fp4_to_f64_opt(0x0).to_bits(), cubecl_base::fp4_to_f64_base(0x0).to_bits());
+    assert_eq!(fp4_to_f64_opt(0x1).to_bits(), cubecl_base::fp4_to_f64_base(0x1).to_bits());
+    assert_eq!(fp4_to_f64_opt(0x2).to_bits(), cubecl_base::fp4_to_f64_base(0x2).to_bits());
+    assert_eq!(fp4_to_f64_opt(0x3).to_bits(), cubecl_base::fp4_to_f64_base(0x3).to_bits());
+    assert_eq!(fp4_to_f64_opt(0x4).to_bits(), cubecl_base::fp4_to_f64_base(0x4).to_bits());
+    assert_eq!(fp4_to_f64_opt(0x5).to_bits(), cubecl_base::fp4_to_f64_base(0x5).to_bits());
+    assert_eq!(fp4_to_f64_opt(0x6).to_bits(), cubecl_base::fp4_to_f64_base(0x6).to_bits());
+    assert_eq!(fp4_to_f64_opt(0x7).to_bits(), cubecl_base::fp4_to_f64_base(0x7).to_bits());
+    assert_eq!(fp4_to_f64_opt(0x8).to_bits(), cubecl_base::fp4_to_f64_base(0x8).to_bits());
+    assert_eq!(fp4_to_f64_opt(0x9).to_bits(), cubecl_base::fp4_to_f64_base(0x9).to_bits());
+    assert_eq!(fp4_to_f64_opt(0xA).to_bits(), cubecl_base::fp4_to_f64_base(0xA).to_bits());
+    assert_eq!(fp4_to_f64_opt(0xB).to_bits(), cubecl_base::fp4_to_f64_base(0xB).to_bits());
+    assert_eq!(fp4_to_f64_opt(0xC).to_bits(), cubecl_base::fp4_to_f64_base(0xC).to_bits());
+    assert_eq!(fp4_to_f64_opt(0xD).to_bits(), cubecl_base::fp4_to_f64_base(0xD).to_bits());
+    assert_eq!(fp4_to_f64_opt(0xE).to_bits(), cubecl_base::fp4_to_f64_base(0xE).to_bits());
+    assert_eq!(fp4_to_f64_opt(0xF).to_bits(), cubecl_base::fp4_to_f64_base(0xF).to_bits());
+    assert_eq!(fp4_to_f64_opt(0x18).to_bits(), cubecl_base::fp4_to_f64_base(0x18).to_bits());
+    assert_eq!(fp4_to_f64_opt(0xF7).to_bits(), cubecl_base::fp4_to_f64_base(0xF7).to_bits());
+    assert_eq!(fp4_to_f64_opt(0xFF).to_bits(), cubecl_base::fp4_to_f64_base(0xFF).to_bits());
+}

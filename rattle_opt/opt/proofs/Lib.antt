@@ -1,0 +1,80 @@
+-- SPDX-License-Identifier: MIT
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    List, bit_and, inl, inr, length, refl, ℕ, ◌%◌, ◌+◌, ◌<◌, ◌≡◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Auto use auto, with_elements, with_powers
+from Rattle.core.specs.Numbers.F64 use to_bits
+from Rattle.dsp_core.specs.Lemmas.ScheduleAlgebra use bit_and_two_pow_sub_one
+from Rattle.cubecl_base.specs use fp4_to_f64_bits_spec, lane_f64
+from Rattle.cubecl_opt.crate.contracts use FP4_TO_F64_LUT-value
+from Rattle.cubecl_opt.crate.needs use
+    fp4_to_f64_opt-returns-goal,
+    fp4_to_f64_batch_opt-loop-i-preserved-goal
+from RattleIeee.Float use Float, canonical_nan
+from native.List use get_elem?, get_elem?-eq-get_or, get_or, get_or-set-ne, get_or-set_same, lengths, set
+from std.Option use some
+from std.Path use ap, sym, ◌∙◌
+
+pub ruleset default_tactic = (auto, with_elements, with_powers, lengths)
+
+some_inj : {A : Type 0} {x y : A} → some x ≡ some y → x ≡ y
+some_inj {x = x} p = ap (λ o. elim o [ some a ↦ a | _ ↦ x ]) p
+
+-- Exhaustive 16-entry check: every element of FP4_TO_F64_LUT matches fp4_to_f64_bits_spec bit-for-bit
+-- (including -0.0 = 0x8000_0000_0000_0000 at index 8).
+lut_entry_bits_eq {𝓁} : (i : ℕ) → i < 16 → (v : Float)
+    → get_elem? (FP4_TO_F64_LUT-value {𝓁}) i ≡ some v
+    → to_bits v ≡ fp4_to_f64_bits_spec i
+lut_entry_bits_eq zero _ v p = ap to_bits (sym (some_inj p))
+lut_entry_bits_eq (suc zero) _ v p = ap to_bits (sym (some_inj p))
+lut_entry_bits_eq (suc (suc zero)) _ v p = ap to_bits (sym (some_inj p))
+lut_entry_bits_eq (suc (suc (suc zero))) _ v p = ap to_bits (sym (some_inj p))
+lut_entry_bits_eq (suc (suc (suc (suc zero)))) _ v p = ap to_bits (sym (some_inj p))
+lut_entry_bits_eq (suc (suc (suc (suc (suc zero))))) _ v p = ap to_bits (sym (some_inj p))
+lut_entry_bits_eq (suc (suc (suc (suc (suc (suc zero)))))) _ v p = ap to_bits (sym (some_inj p))
+lut_entry_bits_eq (suc (suc (suc (suc (suc (suc (suc zero))))))) _ v p = ap to_bits (sym (some_inj p))
+lut_entry_bits_eq (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))) _ v p = ap to_bits (sym (some_inj p))
+lut_entry_bits_eq (suc (suc (suc (suc (suc (suc (suc (suc (suc zero))))))))) _ v p = ap to_bits (sym (some_inj p))
+lut_entry_bits_eq (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))))) _ v p = ap to_bits (sym (some_inj p))
+lut_entry_bits_eq (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero))))))))))) _ v p = ap to_bits (sym (some_inj p))
+lut_entry_bits_eq (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))))))) _ v p = ap to_bits (sym (some_inj p))
+lut_entry_bits_eq (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero))))))))))))) _ v p = ap to_bits (sym (some_inj p))
+lut_entry_bits_eq (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))))))))) _ v p = ap to_bits (sym (some_inj p))
+lut_entry_bits_eq (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc zero))))))))))))))) _ v p = ap to_bits (sym (some_inj p))
+lut_entry_bits_eq (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc (suc _)))))))))))))))) h _ _ = absurd omega
+
+pub fp4_to_f64_opt-returns {𝓁} : fp4_to_f64_opt-returns-goal {𝓁}
+fp4_to_f64_opt-returns known =
+    let idx_eq : bit_and known.args.fp4_bits 15 ≡ known.args.fp4_bits % 16 =
+        bit_and_two_pow_sub_one 4 known.args.fp4_bits in
+    let idx_lt : bit_and known.args.fp4_bits 15 < 16 = omega idx_eq in
+    let hit = lut_entry_bits_eq {𝓁} (bit_and known.args.fp4_bits 15) idx_lt known.element-value.value known.element-value.is in
+    let mod_eq : (bit_and known.args.fp4_bits 15) % 16 ≡ known.args.fp4_bits % 16 = omega idx_eq in
+    hit ∙ rw mod_eq refl
+
+pub fp4_to_f64_batch_opt-loop-i-preserved {𝓁} : fp4_to_f64_batch_opt-loop-i-preserved-goal {𝓁}
+fp4_to_f64_batch_opt-loop-i-preserved known =
+    ( omega
+    , grind (lengths)
+    , λ k hk.
+        let cases : (k < known.loop-i.i) ⊎ (k ≡ known.loop-i.i) = omega in
+        elim cases
+            [ inl lt ↦
+                let eq_k : lane_f64 (set known.loop-i.dst known.loop-i.i known.fp4_to_f64_opt-dst.result) k
+                           ≡ lane_f64 known.loop-i.dst k =
+                    get_or-set-ne known.loop-i.dst known.loop-i.i k known.fp4_to_f64_opt-dst.result canonical_nan (λ eq. absurd (omega eq)) in
+                ap to_bits eq_k ∙ known.loop-i.invariant.2 k lt
+            | inr eq ↦
+                let eq_k : lane_f64 (set known.loop-i.dst known.loop-i.i known.fp4_to_f64_opt-dst.result) k
+                           ≡ known.fp4_to_f64_opt-dst.result =
+                    rw eq (get_or-set_same known.loop-i.dst known.loop-i.i known.fp4_to_f64_opt-dst.result canonical_nan omega) in
+                let src_some : some (get_or known.args.src.now known.loop-i.i 0) ≡ some known.element-src.value =
+                    sym (get_elem?-eq-get_or known.args.src.now 0 {n = known.loop-i.i} omega) ∙ known.element-src.is in
+                let src_eq : get_or known.args.src.now k 0 ≡ known.element-src.value =
+                    rw eq (grind only (src_some)) in
+                ap to_bits eq_k ∙ known.fp4_to_f64_opt-dst.ensures.value ∙ ap fp4_to_f64_bits_spec (sym src_eq)
+            ]
+    )

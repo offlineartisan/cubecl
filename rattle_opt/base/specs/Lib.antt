@@ -1,0 +1,32 @@
+-- SPDX-License-Identifier: MIT
+pub from Rattle.dsp_core.specs use lane_f64
+
+from Prim.Native.Nat use ℕ, ◌%◌
+from Rattle.core.specs.Numbers.F64 use from_bits
+from RattleIeee.Float use Float
+from native.Bool use eqb
+from std.Bool use cond
+
+-- Exact IEEE-754 binary64 bit patterns for all 16 MXFP4 E2M1 codes (low nibble).
+-- Preserves -0.0 (0x8000_0000_0000_0000) for code 0x8.
+abbrev pub fp4_to_f64_bits_spec : ℕ → ℕ
+fp4_to_f64_bits_spec x =
+    cond (eqb (x % 16) 0)  0x0000000000000000
+    (cond (eqb (x % 16) 1) 0x3FE0000000000000
+    (cond (eqb (x % 16) 2) 0x3FF0000000000000
+    (cond (eqb (x % 16) 3) 0x3FF8000000000000
+    (cond (eqb (x % 16) 4) 0x4000000000000000
+    (cond (eqb (x % 16) 5) 0x4008000000000000
+    (cond (eqb (x % 16) 6) 0x4010000000000000
+    (cond (eqb (x % 16) 7) 0x4018000000000000
+    (cond (eqb (x % 16) 8) 0x8000000000000000
+    (cond (eqb (x % 16) 9) 0xBFE0000000000000
+    (cond (eqb (x % 16) 10) 0xBFF0000000000000
+    (cond (eqb (x % 16) 11) 0xBFF8000000000000
+    (cond (eqb (x % 16) 12) 0xC000000000000000
+    (cond (eqb (x % 16) 13) 0xC008000000000000
+    (cond (eqb (x % 16) 14) 0xC010000000000000
+    0xC018000000000000))))))))))))))
+
+abbrev pub fp4_to_f64_spec : ℕ → Float
+fp4_to_f64_spec x = from_bits (fp4_to_f64_bits_spec x)

@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: MIT
+#![targets("x86_64-linux")]
+#![total]
+
+//! Proved scalar reference kernels (`cubecl_base`) for tracel-ai/cubecl `fp4_to_f64`.
+//!
+//! Mirrors the branchy bit-decoding implementation from
+//! `crates/cubecl-common/src/float/fp4/cvt.rs:118-145` (MIT).
+//! `#![total]`, `proved = True`, 0 axioms, 0 `unsafe`.
+
+ghost { from Rattle.core.specs.Numbers.F64 use from_bits, to_bits };
+ghost { from native.List use get_or };
+
+/// Convert raw FP4 E2M1 bits (low nibble of `fp4_bits`) to an exact `f64`.
+#[inline(always)]
+pub fn fp4_to_f64_base(fp4_bits: u8) -> f64
+    ensures { to_bits result ≡ specs.fp4_to_f64_bits_spec fp4_bits }
+{
+    let sign = (fp4_bits >> 3) & 1;
+    let exp_bits = (fp4_bits >> 1) & 0x3;
+    let mant_bit = fp4_bits & 1;
+    let fp4_exp_bias: i32 = 1;
+
+    if exp_bits == 0 {
+        let value = (mant_bit as f64) * 0.5_f64;
+        if sign != 0 { -value } else { value }
+    } else {
+        let actual_exp = (exp_bits as i32) - fp4_exp_bias;
+        let significand = 1.0_f64 + ((mant_bit as f64) * 0.5_f64);
+        let value = significand * ((1_i32 << actual_exp) as f64);
+        if sign != 0 { -value } else { value }
+    }
+}
+
+pub fn fp4_to_f64_batch_base(src: &[u8], dst: &mut [f64])
+    requires { length src.now ≡ length dst.old }
+    ensures len { length dst.new ≡ length dst.old }
+    ensures vals {
+        (k : ℕ) → k < length src.now →
+            to_bits (specs.lane_f64 dst.new k)
+            ≡ specs.fp4_to_f64_bits_spec (get_or src.now k 0)
+    }
+{
+    let n = src.len();
+    let mut i: usize = 0;
+    while i < n {
+        dst[i] = fp4_to_f64_base(src[i]);
+        i += 1;
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn test_fp4_to_f64_base_all_codes()
+    panics_only_if { ⊤ }
+{
+    assert_eq!(fp4_to_f64_base(0x0).to_bits(), 0x0000_0000_0000_0000);
+    assert_eq!(fp4_to_f64_base(0x1).to_bits(), 0x3FE0_0000_0000_0000);
+    assert_eq!(fp4_to_f64_base(0x2).to_bits(), 0x3FF0_0000_0000_0000);
+    assert_eq!(fp4_to_f64_base(0x3).to_bits(), 0x3FF8_0000_0000_0000);
+    assert_eq!(fp4_to_f64_base(0x4).to_bits(), 0x4000_0000_0000_0000);
+    assert_eq!(fp4_to_f64_base(0x5).to_bits(), 0x4008_0000_0000_0000);
+    assert_eq!(fp4_to_f64_base(0x6).to_bits(), 0x4010_0000_0000_0000);
+    assert_eq!(fp4_to_f64_base(0x7).to_bits(), 0x4018_0000_0000_0000);
+    assert_eq!(fp4_to_f64_base(0x8).to_bits(), 0x8000_0000_0000_0000);
+    assert_eq!(fp4_to_f64_base(0x9).to_bits(), 0xBFE0_0000_0000_0000);
+    assert_eq!(fp4_to_f64_base(0xA).to_bits(), 0xBFF0_0000_0000_0000);
+    assert_eq!(fp4_to_f64_base(0xB).to_bits(), 0xBFF8_0000_0000_0000);
+    assert_eq!(fp4_to_f64_base(0xC).to_bits(), 0xC000_0000_0000_0000);
+    assert_eq!(fp4_to_f64_base(0xD).to_bits(), 0xC008_0000_0000_0000);
+    assert_eq!(fp4_to_f64_base(0xE).to_bits(), 0xC010_0000_0000_0000);
+    assert_eq!(fp4_to_f64_base(0xF).to_bits(), 0xC018_0000_0000_0000);
+    assert_eq!(fp4_to_f64_base(0x18).to_bits(), 0x8000_0000_0000_0000);
+    assert_eq!(fp4_to_f64_base(0xF7).to_bits(), 0x4018_0000_0000_0000);
+    assert_eq!(fp4_to_f64_base(0xFF).to_bits(), 0xC018_0000_0000_0000);
+}

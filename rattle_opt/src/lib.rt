@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: MIT
+#![targets("x86_64-linux")]
+#![total]
+
+//! C ABI bridge (`cubecl_bridge`) exporting the proved `cubecl_base` and
+//! `cubecl_opt` MXFP4 E2M1 -> `f64` kernels.
+//! `#![total]`, `proved = True`, 0 axioms, 0 `unsafe`.
+
+ghost { from Rattle.core.specs.Numbers.F64 use to_bits };
+
+#[unsafe(no_mangle)]
+pub extern "C" fn cubecl_rattle_fp4_to_f64_base(fp4_bits: u8) -> f64
+    ensures { to_bits result ≡ specs.fp4_to_f64_bits_spec fp4_bits }
+{
+    cubecl_base::fp4_to_f64_base(fp4_bits)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn cubecl_rattle_fp4_to_f64_opt(fp4_bits: u8) -> f64
+    ensures { to_bits result ≡ specs.fp4_to_f64_bits_spec fp4_bits }
+{
+    cubecl_opt::fp4_to_f64_opt(fp4_bits)
+}

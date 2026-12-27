@@ -1,0 +1,188 @@
+-- SPDX-License-Identifier: MIT
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    List, None, Some, bit_and, false, inl, inr, length, pos, refl, true, ℕ, ℤ, ◌%◌, ◌*◌,
+    ◌+◌, ◌-◌, ◌-ℤ◌, ◌*ℤ◌, ◌/◌, ◌<◌, ◌^◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Auto use auto, with_elements, with_powers
+from Rattle.core.specs.Numbers.F64 use to_bits
+from RattleIeee.Float use canonical_nan
+from RattleSep.Proofs.Ieee.Class use NotNan
+from Rattle.dsp_core.specs.Lemmas.ScheduleAlgebra use bit_and_two_pow_sub_one
+from Rattle.cubecl_base.crate.needs use
+    fp4_to_f64_base-not_nan_mul-value-else-exp_bits-eq0-goal,
+    fp4_to_f64_base-returns-goal,
+    fp4_to_f64_batch_base-loop-i-preserved-goal
+from Rattle.cubecl_base.specs use fp4_to_f64_bits_spec, lane_f64
+from RattleIeee.Arithmetic use add as float_add, mul as float_mul
+from RattleIeee.Bits use of_bits as float_of_bits
+from RattleIeee.Float use Float, binary64
+from RattleIntegers.Integer use positive_part
+from RattleLanguage.Operators use wrap
+from RattleLanguage.Syntax use i32, neg as op_neg, u8
+from RattleOwnership.Values use plain as plain_float
+from RattleTyping.Scalars use converted, exactly, floats, int_sort, on_one
+from native.List use get_elem?, get_elem?-eq-get_or, get_or, get_or-set-ne, get_or-set_same, lengths, set
+from std.Option use some
+from std.Path use ap, sym, ◌∙◌
+
+pub ruleset default_tactic = (auto, with_elements, with_powers, lengths)
+
+half_f64 : Float
+half_f64 = float_of_bits binary64 4602678819172646912
+
+one_f64 : Float
+one_f64 = float_of_bits binary64 4607182418800017408
+
+abbrev normal_val {𝓁} : ℕ → ℕ → Float
+normal_val e m =
+    float_mul binary64
+        (float_add binary64 one_f64 (float_mul binary64 (converted {𝓁} exactly (int_sort u8) (floats (plain_float binary64)) m).result half_f64))
+        (converted {𝓁} exactly (int_sort i32) (floats (plain_float binary64)) (wrap i32 ((pos 1) *ℤ (pos (2 ^ (positive_part ((pos e) -ℤ (pos 1)))))))).result
+
+abbrev denorm_val {𝓁} : ℕ → Float
+denorm_val m =
+    float_mul binary64 (converted {𝓁} exactly (int_sort u8) (floats (plain_float binary64)) m).result half_f64
+
+signed_val {𝓁} : ℕ → Float → Float
+signed_val zero v = v
+signed_val (suc _) v = (on_one {𝓁} op_neg (floats (plain_float binary64)) v).result
+
+-- Exhaustive 6-case check for normal path NotNan
+normal_not_nan {𝓁} : (e m : ℕ) → 1 ≤ e → e < 4 → m < 2 → NotNan (normal_val {𝓁} e m)
+unfolding one_f64 half_f64
+normal_not_nan zero _ h _ _ = absurd omega
+normal_not_nan (suc zero) zero _ _ _ = tt
+normal_not_nan (suc zero) (suc zero) _ _ _ = tt
+normal_not_nan (suc zero) (suc (suc _)) _ _ hm = absurd omega
+normal_not_nan (suc (suc zero)) zero _ _ _ = tt
+normal_not_nan (suc (suc zero)) (suc zero) _ _ _ = tt
+normal_not_nan (suc (suc zero)) (suc (suc _)) _ _ hm = absurd omega
+normal_not_nan (suc (suc (suc zero))) zero _ _ _ = tt
+normal_not_nan (suc (suc (suc zero))) (suc zero) _ _ _ = tt
+normal_not_nan (suc (suc (suc zero))) (suc (suc _)) _ _ hm = absurd omega
+normal_not_nan (suc (suc (suc (suc _)))) _ _ he _ = absurd omega
+
+-- Exhaustive 4-case check for denormal path (exp_bits = 0)
+denorm_bits_eq {𝓁} : (s m : ℕ) → s < 2 → m < 2 →
+    to_bits (signed_val {𝓁} s (denorm_val {𝓁} m)) ≡ fp4_to_f64_bits_spec (s * 8 + m)
+unfolding signed_val half_f64
+denorm_bits_eq zero zero _ _ = refl
+denorm_bits_eq zero (suc zero) _ _ = refl
+denorm_bits_eq zero (suc (suc _)) _ hm = absurd omega
+denorm_bits_eq (suc zero) zero _ _ = refl
+denorm_bits_eq (suc zero) (suc zero) _ _ = refl
+denorm_bits_eq (suc zero) (suc (suc _)) _ hm = absurd omega
+denorm_bits_eq (suc (suc _)) _ hs _ = absurd omega
+
+-- Exhaustive 12-case check for normal path (exp_bits in {1, 2, 3})
+normal_bits_eq {𝓁} : (s e m : ℕ) → s < 2 → 1 ≤ e → e < 4 → m < 2 →
+    to_bits (signed_val {𝓁} s (normal_val {𝓁} e m)) ≡ fp4_to_f64_bits_spec (s * 8 + e * 2 + m)
+unfolding signed_val one_f64 half_f64
+normal_bits_eq zero zero _ _ h _ _ = absurd omega
+normal_bits_eq zero (suc zero) zero _ _ _ _ = refl
+normal_bits_eq zero (suc zero) (suc zero) _ _ _ _ = refl
+normal_bits_eq zero (suc zero) (suc (suc _)) _ _ _ hm = absurd omega
+normal_bits_eq zero (suc (suc zero)) zero _ _ _ _ = refl
+normal_bits_eq zero (suc (suc zero)) (suc zero) _ _ _ _ = refl
+normal_bits_eq zero (suc (suc zero)) (suc (suc _)) _ _ _ hm = absurd omega
+normal_bits_eq zero (suc (suc (suc zero))) zero _ _ _ _ = refl
+normal_bits_eq zero (suc (suc (suc zero))) (suc zero) _ _ _ _ = refl
+normal_bits_eq zero (suc (suc (suc zero))) (suc (suc _)) _ _ _ hm = absurd omega
+normal_bits_eq zero (suc (suc (suc (suc _)))) _ _ _ he _ = absurd omega
+normal_bits_eq (suc zero) zero _ _ h _ _ = absurd omega
+normal_bits_eq (suc zero) (suc zero) zero _ _ _ _ = refl
+normal_bits_eq (suc zero) (suc zero) (suc zero) _ _ _ _ = refl
+normal_bits_eq (suc zero) (suc zero) (suc (suc _)) _ _ _ hm = absurd omega
+normal_bits_eq (suc zero) (suc (suc zero)) zero _ _ _ _ = refl
+normal_bits_eq (suc zero) (suc (suc zero)) (suc zero) _ _ _ _ = refl
+normal_bits_eq (suc zero) (suc (suc zero)) (suc (suc _)) _ _ _ hm = absurd omega
+normal_bits_eq (suc zero) (suc (suc (suc zero))) zero _ _ _ _ = refl
+normal_bits_eq (suc zero) (suc (suc (suc zero))) (suc zero) _ _ _ _ = refl
+normal_bits_eq (suc zero) (suc (suc (suc zero))) (suc (suc _)) _ _ _ hm = absurd omega
+normal_bits_eq (suc zero) (suc (suc (suc (suc _)))) _ _ _ he _ = absurd omega
+normal_bits_eq (suc (suc _)) _ _ hs _ _ _ = absurd omega
+
+pub fp4_to_f64_base-not_nan_mul-value-else-exp_bits-eq0 {𝓁} :
+    fp4_to_f64_base-not_nan_mul-value-else-exp_bits-eq0-goal {𝓁}
+unfolding one_f64 half_f64
+fp4_to_f64_base-not_nan_mul-value-else-exp_bits-eq0 known =
+    let e_eq : known.exp_bits.result ≡ (known.args.fp4_bits / 2) % 4 =
+        known.exp_bits.is ∙ bit_and_two_pow_sub_one 2 (known.args.fp4_bits / 2) in
+    let m_eq : known.mant_bit.result ≡ known.args.fp4_bits % 2 =
+        known.mant_bit.is ∙ bit_and_two_pow_sub_one 1 known.args.fp4_bits in
+    let e_lo : 1 ≤ known.exp_bits.result = omega known.if-exp_bits-eq0.is in
+    let e_hi : known.exp_bits.result < 4 = omega e_eq in
+    let m_hi : known.mant_bit.result < 2 = omega m_eq in
+    let nn = normal_not_nan {𝓁} known.exp_bits.result known.mant_bit.result e_lo e_hi m_hi in
+    rw (known.significand.is, known.actual_exp.is) nn
+
+pub fp4_to_f64_base-returns {𝓁} : fp4_to_f64_base-returns-goal {𝓁}
+unfolding signed_val one_f64 half_f64
+fp4_to_f64_base-returns known =
+    let s_eq : known.sign.result ≡ (known.args.fp4_bits / 8) % 2 =
+        known.sign.is ∙ bit_and_two_pow_sub_one 1 (known.args.fp4_bits / 8) in
+    let e_eq : known.exp_bits.result ≡ (known.args.fp4_bits / 2) % 4 =
+        known.exp_bits.is ∙ bit_and_two_pow_sub_one 2 (known.args.fp4_bits / 2) in
+    let m_eq : known.mant_bit.result ≡ known.args.fp4_bits % 2 =
+        known.mant_bit.is ∙ bit_and_two_pow_sub_one 1 known.args.fp4_bits in
+    let s_hi : known.sign.result < 2 = omega s_eq in
+    let e_hi : known.exp_bits.result < 4 = omega e_eq in
+    let m_hi : known.mant_bit.result < 2 = omega m_eq in
+    let pack_eq : known.sign.result * 8 + known.exp_bits.result * 2 + known.mant_bit.result
+                  ≡ known.args.fp4_bits % 16 = omega (s_eq, e_eq, m_eq) in
+    elim known.if-exp_bits-eq0.branch
+        [ inl w0 ↦
+            let d = denorm_bits_eq {𝓁} known.sign.result known.mant_bit.result s_hi m_hi in
+            let p_eq : (known.sign.result * 8 + known.mant_bit.result) % 16 ≡ known.args.fp4_bits % 16 =
+                omega (pack_eq, w0.if-exp_bits-eq0.is, s_hi, m_hi) in
+            let d' : to_bits (signed_val {𝓁} known.sign.result w0.value.result) ≡ fp4_to_f64_bits_spec known.args.fp4_bits =
+                rw (w0.value.is, ← p_eq) d in
+            elim w0.if-sign-ne0.branch
+                [ inl ws ↦
+                    let s1 : known.sign.result ≡ 1 = omega (s_hi, ws.if-sign-ne0.is) in
+                    rw (w0.value-is, ws.value-is) (rw s1 at d')
+                | inr ws ↦
+                    rw (w0.value-is, ws.value-is) (rw ws.if-sign-ne0.is at d')
+                ]
+        | inr w1 ↦
+            let e_lo : 1 ≤ known.exp_bits.result = omega w1.if-exp_bits-eq0.is in
+            let n = normal_bits_eq {𝓁} known.sign.result known.exp_bits.result known.mant_bit.result s_hi e_lo e_hi m_hi in
+            let p_eq_n : (known.sign.result * 8 + known.exp_bits.result * 2 + known.mant_bit.result) % 16 ≡ known.args.fp4_bits % 16 =
+                omega (pack_eq, s_hi, e_hi, m_hi) in
+            let n' : to_bits (signed_val {𝓁} known.sign.result w1.value.result) ≡ fp4_to_f64_bits_spec known.args.fp4_bits =
+                rw (w1.value.is, w1.significand.is, w1.actual_exp.is, ← p_eq_n) n in
+            elim w1.if-sign-ne0-else-exp_bits-eq0.branch
+                [ inl ws ↦
+                    let s1 : known.sign.result ≡ 1 = omega (s_hi, ws.if-sign-ne0-else-exp_bits-eq0.is) in
+                    rw (w1.value-is, ws.value-is) (rw s1 at n')
+                | inr ws ↦
+                    rw (w1.value-is, ws.value-is) (rw ws.if-sign-ne0-else-exp_bits-eq0.is at n')
+                ]
+        ]
+
+pub fp4_to_f64_batch_base-loop-i-preserved {𝓁} : fp4_to_f64_batch_base-loop-i-preserved-goal {𝓁}
+fp4_to_f64_batch_base-loop-i-preserved known =
+    ( omega
+    , grind (lengths)
+    , λ k hk.
+        let cases : (k < known.loop-i.i) ⊎ (k ≡ known.loop-i.i) = omega in
+        elim cases
+            [ inl lt ↦
+                let eq_k : lane_f64 (set known.loop-i.dst known.loop-i.i known.fp4_to_f64_base-dst.result) k
+                           ≡ lane_f64 known.loop-i.dst k =
+                    get_or-set-ne known.loop-i.dst known.loop-i.i k known.fp4_to_f64_base-dst.result canonical_nan (λ eq. absurd (omega eq)) in
+                ap to_bits eq_k ∙ known.loop-i.invariant.2 k lt
+            | inr eq ↦
+                let eq_k : lane_f64 (set known.loop-i.dst known.loop-i.i known.fp4_to_f64_base-dst.result) k
+                           ≡ known.fp4_to_f64_base-dst.result =
+                    rw eq (get_or-set_same known.loop-i.dst known.loop-i.i known.fp4_to_f64_base-dst.result canonical_nan omega) in
+                let src_some : some (get_or known.args.src.now known.loop-i.i 0) ≡ some known.element-src.value =
+                    sym (get_elem?-eq-get_or known.args.src.now 0 {n = known.loop-i.i} omega) ∙ known.element-src.is in
+                let src_eq : get_or known.args.src.now k 0 ≡ known.element-src.value =
+                    rw eq (grind only (src_some)) in
+                ap to_bits eq_k ∙ known.fp4_to_f64_base-dst.ensures.value ∙ ap fp4_to_f64_bits_spec (sym src_eq)
+            ]
+    )
